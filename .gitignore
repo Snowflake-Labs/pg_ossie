@@ -1,0 +1,5 @@
+/build/
+/results/
+/regression.diffs
+/regression.out
+sql/pg_osi_setup.sql
