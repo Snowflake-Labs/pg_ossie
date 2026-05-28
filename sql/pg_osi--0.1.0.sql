@@ -30,17 +30,51 @@ COMMENT ON FUNCTION osi.get(text) IS
     'Return the stored OSI YAML document for the given schema, or NULL if none exists.';
 
 -- ---------------------------------------------------------------------------
+-- osi_validation_info: point callers at the external OSI validator
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION osi.validation_info()
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+PARALLEL SAFE
+AS $$
+    SELECT $info$
+pg_osi stores OSI YAML but does not validate it. Before calling osi.set(), validate your document with the official OSI validator:
+
+  git clone https://github.com/open-semantic-interchange/OSI.git
+  pip install pyyaml jsonschema sqlglot
+  python OSI/validation/validate.py your_model.yaml
+
+Validator: https://github.com/open-semantic-interchange/OSI/tree/main/validation
+Schema:    https://github.com/open-semantic-interchange/OSI/blob/main/core-spec/osi-schema.json
+
+To silence the osi.set() reminder in this session: SET osi.warn_on_set = off;
+To skip the reminder for one write after validating: osi.set(..., p_validated => true)
+$info$;
+$$;
+
+COMMENT ON FUNCTION osi.validation_info() IS
+    'Return instructions for validating OSI YAML with the external OSI validator before storing.';
+
+-- ---------------------------------------------------------------------------
 -- osi_set: upsert an OSI document for a schema
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION osi.set(
     p_schema     text,
     p_document   text,
-    p_updated_by text DEFAULT current_user
+    p_updated_by text DEFAULT current_user,
+    p_validated  boolean DEFAULT false
 )
 RETURNS void
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    IF NOT p_validated
+       AND coalesce(current_setting('osi.warn_on_set', true), 'on') <> 'off'
+    THEN
+        RAISE WARNING 'osi.set() does not validate YAML. Validate with the OSI validator before storing; see osi.validation_info().';
+    END IF;
+
     INSERT INTO osi.documents (schema_name, document, updated_by)
     VALUES (p_schema, p_document, p_updated_by)
     ON CONFLICT (schema_name) DO UPDATE
@@ -50,8 +84,8 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION osi.set(text, text, text) IS
-    'Store or replace the OSI YAML document for a schema. Uses upsert semantics.';
+COMMENT ON FUNCTION osi.set(text, text, text, boolean) IS
+    'Store or replace the OSI YAML document for a schema. Uses upsert semantics. Does not validate YAML; see osi.validation_info(). Pass p_validated => true after external validation, or SET osi.warn_on_set = off to silence the reminder.';
 
 -- ---------------------------------------------------------------------------
 -- osi_delete: remove an OSI document
@@ -120,6 +154,9 @@ BEGIN
     FROM pg_namespace n
     WHERE n.nspname = p_schema;
 
+    result := result || '# Recommended: validate with OSI validation/validate.py before calling osi.set().' || E'\n';
+    result := result || '# Run SELECT osi.validation_info() for setup instructions.' || E'\n';
+    result := result || E'\n';
     result := result || 'semantic_model:' || E'\n';
     result := result || '  - name: ' || p_schema || E'\n';
 

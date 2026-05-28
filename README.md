@@ -45,12 +45,24 @@ semantic_model:
                   expression: id
           - name: total
             expression:
+            
               dialects:
                 - dialect: ANSI_SQL
                   expression: total
             description: Order total in USD
 $OSI$);
+-- After validating externally: osi.set(..., p_validated => true)
 ```
+
+`osi.set()` emits a `WARNING` reminding you to validate first. Silence it for the session with `SET osi.warn_on_set = off`, or pass `p_validated => true` after running the external validator.
+
+### Validation guidance
+
+```sql
+SELECT osi.validation_info();
+```
+
+Returns instructions for validating with the [official OSI validator](https://github.com/open-semantic-interchange/OSI/tree/main/validation) before storing. The extension does not parse or validate YAML itself.
 
 ### Retrieve an OSI document
 
@@ -87,18 +99,20 @@ This introspects `pg_catalog` for the given schema and produces a starter OSI YA
 - Foreign key relationships
 - Time dimension detection for date/timestamp columns
 
-The output is intended as a starting point for an external agent to enrich into a full OSI document, then store back via `osi.set()`.
+The output is intended as a starting point for an external agent to enrich into a full OSI document, then store back via `osi.set()`. Exported YAML includes a header comment pointing at the validation workflow.
 
 ## Typical workflow
 
 ```
 1. Install pg_osi in your database
 2. Run osi.export_comments('public') to get a schema snapshot
-3. Feed that to an external agent that enriches it with
+3. Work with an external AI agent to create an enriched file with
    business context, metrics, AI context, and synonyms
-4. The agent calls osi.set('public', '<enriched yaml>')
-5. Any consuming agent calls osi.get('public') to understand the schema
-6. Repeat steps 2-5 as the schema evolves
+4. Validate the enriched YAML with the OSI validator
+     (see SELECT osi.validation_info() for commands)
+5. The agent calls osi.set('public', '<enriched yaml>', p_validated => true)
+6. Any consuming agent calls osi.get('public') to understand the schema
+7. Repeat steps 2-6 as the schema evolves
 ```
 
 ## Storage
@@ -116,7 +130,22 @@ The extension creates an `osi` schema containing a single `documents` table:
 
 ## OSI Specification
 
-This extension stores documents conforming to the [OSI Core Metadata Specification](https://github.com/open-semantic-interchange/OSI/blob/main/core-spec/spec.md). The extension does not validate YAML content -- validation is the responsibility of the document generator.
+This extension stores documents conforming to the [OSI Core Metadata Specification](https://github.com/open-semantic-interchange/OSI/blob/main/core-spec/spec.md). Validation is performed externally via the [OSI validator](https://github.com/open-semantic-interchange/OSI/tree/main/validation); `osi.validation_info()` and the `osi.set()` warning remind callers to run it before storing.
+
+## Testing
+
+Regression tests use the standard PostgreSQL `pg_regress` harness via PGXS. You need a running PostgreSQL server.
+
+```bash
+make installcheck
+```
+
+This runs two scripts:
+
+- `sql/pg_osi_setup.sql` — loads extension objects (generated from `sql/pg_osi--0.1.0.sql`)
+- `sql/pg_osi_regress.sql` — exercises `osi.get`, `osi.set`, `osi.delete`, `osi.list`, `osi.export_comments`, and `osi.validation_info`
+
+Expected output lives in `expected/`. After changing behavior, re-run `make installcheck`, inspect `results/` if a test fails, and update the matching `expected/*.out` file when the new output is correct.
 
 ## License
 
