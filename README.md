@@ -1,8 +1,8 @@
-# pg_osi
+# pg_ossie
 
-A PostgreSQL extension for storing and retrieving [Open Semantic Interchange (OSI)](https://open-semantic-interchange.org/) documents. One YAML document per schema, queryable via simple SQL functions.
+A PostgreSQL extension for storing and retrieving [Apache Ossie](https://github.com/apache/ossie) documents. One YAML document per schema, queryable via simple SQL functions.
 
-External agents or tools generate the OSI files; this extension stores them in-database so any agent can ask a Postgres database to describe itself semantically.
+External agents or tools generate the Ossie files; this extension stores them in-database so any agent can ask a Postgres database to describe itself semantically.
 
 ## Requirements
 
@@ -21,15 +21,15 @@ make PG_CONFIG=/path/to/pg_config install
 Then in your database:
 
 ```sql
-CREATE EXTENSION pg_osi;
+CREATE EXTENSION pg_ossie;
 ```
 
 ## Usage
 
-### Store an OSI document
+### Store an Ossie document
 
 ```sql
-SELECT osi.set('public', $OSI$
+SELECT ossie.set('public', $OSSIE$
 semantic_model:
   - name: public
     description: E-commerce application schema
@@ -50,30 +50,30 @@ semantic_model:
                 - dialect: ANSI_SQL
                   expression: total
             description: Order total in USD
-$OSI$);
--- After validating externally: osi.set(..., p_validated => true)
+$OSSIE$);
+-- After validating externally: ossie.set(..., p_validated => true)
 ```
 
-`osi.set()` emits a `WARNING` reminding you to validate first. Silence it for the session with `SET osi.warn_on_set = off`, or pass `p_validated => true` after running the external validator.
+`ossie.set()` emits a `WARNING` reminding you to validate first. Silence it for the session with `SET ossie.warn_on_set = off`, or pass `p_validated => true` after running the external validator.
 
 ### Validation guidance
 
 ```sql
-SELECT osi.validation_info();
+SELECT ossie.validation_info();
 ```
 
-Returns instructions for validating with the [official OSI validator](https://github.com/open-semantic-interchange/OSI/tree/main/validation) before storing. The extension does not parse or validate YAML itself.
+Returns instructions for validating with the [official Ossie validator](https://github.com/apache/ossie/tree/main/validation) before storing. The extension does not parse or validate YAML itself.
 
-### Retrieve an OSI document
+### Retrieve an Ossie document
 
 ```sql
-SELECT osi.get('public');
+SELECT ossie.get('public');
 ```
 
 ### List all stored documents
 
 ```sql
-SELECT * FROM osi.list();
+SELECT * FROM ossie.list();
 ```
 
 Returns `schema_name`, `spec_version`, `updated_at`, and `updated_by` for every stored document.
@@ -81,17 +81,17 @@ Returns `schema_name`, `spec_version`, `updated_at`, and `updated_by` for every 
 ### Delete a document
 
 ```sql
-SELECT osi.delete('public');
+SELECT ossie.delete('public');
 -- Returns true if a document was removed, false otherwise
 ```
 
 ### Export schema metadata as a starter document
 
 ```sql
-SELECT osi.export_comments('public');
+SELECT ossie.export_comments('public');
 ```
 
-This introspects `pg_catalog` for the given schema and produces a starter OSI YAML document containing:
+This introspects `pg_catalog` for the given schema and produces a starter Ossie YAML document containing:
 
 - All tables and views with their `COMMENT ON` descriptions
 - All columns with types, expressions, and comments
@@ -99,38 +99,38 @@ This introspects `pg_catalog` for the given schema and produces a starter OSI YA
 - Foreign key relationships
 - Time dimension detection for date/timestamp columns
 
-The output is intended as a starting point for an external agent to enrich into a full OSI document, then store back via `osi.set()`. Exported YAML includes a header comment pointing at the validation workflow.
+The output is intended as a starting point for an external agent to enrich into a full Ossie document, then store back via `ossie.set()`. Exported YAML includes a header comment pointing at the validation workflow.
 
 ## Typical workflow
 
 ```
-1. Install pg_osi in your database
-2. Run osi.export_comments('public') to get a schema snapshot
+1. Install pg_ossie in your database
+2. Run ossie.export_comments('public') to get a schema snapshot
 3. Work with an external AI agent to create an enriched file with
    business context, metrics, AI context, and synonyms
-4. Validate the enriched YAML with the OSI validator
-     (see SELECT osi.validation_info() for commands)
-5. The agent calls osi.set('public', '<enriched yaml>', p_validated => true)
-6. Any consuming agent calls osi.get('public') to understand the schema
+4. Validate the enriched YAML with the Ossie validator
+     (see SELECT ossie.validation_info() for commands)
+5. The agent calls ossie.set('public', '<enriched yaml>', p_validated => true)
+6. Any consuming agent calls ossie.get('public') to understand the schema
 7. Repeat steps 2-6 as the schema evolves
 ```
 
 ## Storage
 
-The extension creates an `osi` schema containing a single `documents` table:
+The extension creates an `ossie` schema containing a single `documents` table:
 
 | Column | Type | Description |
 |--------|------|-------------|
 | `schema_name` | text (PK) | The Postgres schema this document describes |
-| `document` | text | The full OSI YAML content |
-| `spec_version` | text | OSI spec version (default: `0.1.1`) |
+| `document` | text | The full Ossie YAML content |
+| `spec_version` | text | Ossie spec version (default: `0.1.1`) |
 | `created_at` | timestamptz | When the document was first stored |
 | `updated_at` | timestamptz | When the document was last updated |
 | `updated_by` | text | Who or what last updated the document |
 
-## OSI Specification
+## Ossie Specification
 
-This extension stores documents conforming to the [OSI Core Metadata Specification](https://github.com/open-semantic-interchange/OSI/blob/main/core-spec/spec.md). Validation is performed externally via the [OSI validator](https://github.com/open-semantic-interchange/OSI/tree/main/validation); `osi.validation_info()` and the `osi.set()` warning remind callers to run it before storing.
+This extension stores documents conforming to the [Ossie Core Metadata Specification](https://github.com/apache/ossie/blob/main/core-spec/spec.md). Validation is performed externally via the [Ossie validator](https://github.com/apache/ossie/tree/main/validation); `ossie.validation_info()` and the `ossie.set()` warning remind callers to run it before storing.
 
 ## Testing
 
@@ -142,8 +142,8 @@ make installcheck
 
 This runs two scripts:
 
-- `sql/pg_osi_setup.sql` — loads extension objects (generated from `sql/pg_osi--0.1.0.sql`)
-- `sql/pg_osi_regress.sql` — exercises `osi.get`, `osi.set`, `osi.delete`, `osi.list`, `osi.export_comments`, and `osi.validation_info`
+- `sql/pg_ossie_setup.sql` — loads extension objects (generated from `sql/pg_ossie--0.1.0.sql`)
+- `sql/pg_ossie_regress.sql` — exercises `ossie.get`, `ossie.set`, `ossie.delete`, `ossie.list`, `ossie.export_comments`, and `ossie.validation_info`
 
 Expected output lives in `expected/`. After changing behavior, re-run `make installcheck`, inspect `results/` if a test fails, and update the matching `expected/*.out` file when the new output is correct.
 

@@ -1,10 +1,10 @@
-\echo Use "CREATE EXTENSION pg_osi" to load this file. \quit
+\echo Use "CREATE EXTENSION pg_ossie" to load this file. \quit
 
 -- ---------------------------------------------------------------------------
--- pg_osi -- Open Semantic Interchange document storage for PostgreSQL
+-- pg_ossie -- Apache Ossie document storage for PostgreSQL
 -- ---------------------------------------------------------------------------
 
-CREATE TABLE osi.documents (
+CREATE TABLE ossie.documents (
     schema_name  text        PRIMARY KEY,
     document     text        NOT NULL,
     spec_version text        NOT NULL DEFAULT '0.1.1',
@@ -13,53 +13,53 @@ CREATE TABLE osi.documents (
     updated_by   text        NOT NULL DEFAULT current_user
 );
 
-COMMENT ON TABLE osi.documents IS
-    'Stores one OSI (Open Semantic Interchange) YAML document per database schema.';
+COMMENT ON TABLE ossie.documents IS
+    'Stores one Ossie (Apache Ossie) YAML document per database schema.';
 
 -- ---------------------------------------------------------------------------
--- osi_get: retrieve the OSI document for a schema
+-- ossie_get: retrieve the Ossie document for a schema
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION osi.get(p_schema text)
+CREATE OR REPLACE FUNCTION ossie.get(p_schema text)
 RETURNS text
 LANGUAGE sql STABLE
 AS $$
-    SELECT document FROM osi.documents WHERE schema_name = p_schema;
+    SELECT document FROM ossie.documents WHERE schema_name = p_schema;
 $$;
 
-COMMENT ON FUNCTION osi.get(text) IS
-    'Return the stored OSI YAML document for the given schema, or NULL if none exists.';
+COMMENT ON FUNCTION ossie.get(text) IS
+    'Return the stored Ossie YAML document for the given schema, or NULL if none exists.';
 
 -- ---------------------------------------------------------------------------
--- osi_validation_info: point callers at the external OSI validator
+-- ossie_validation_info: point callers at the external Ossie validator
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION osi.validation_info()
+CREATE OR REPLACE FUNCTION ossie.validation_info()
 RETURNS text
 LANGUAGE sql
 IMMUTABLE
 PARALLEL SAFE
 AS $$
     SELECT $info$
-pg_osi stores OSI YAML but does not validate it. Before calling osi.set(), validate your document with the official OSI validator:
+pg_ossie stores Ossie YAML but does not validate it. Before calling ossie.set(), validate your document with the official Ossie validator:
 
-  git clone https://github.com/open-semantic-interchange/OSI.git
+  git clone https://github.com/apache/ossie.git
   pip install pyyaml jsonschema sqlglot
-  python OSI/validation/validate.py your_model.yaml
+  python ossie/validation/validate.py your_model.yaml
 
-Validator: https://github.com/open-semantic-interchange/OSI/tree/main/validation
-Schema:    https://github.com/open-semantic-interchange/OSI/blob/main/core-spec/osi-schema.json
+Validator: https://github.com/apache/ossie/tree/main/validation
+Schema:    https://github.com/apache/ossie/blob/main/core-spec/ossie-schema.json
 
-To silence the osi.set() reminder in this session: SET osi.warn_on_set = off;
-To skip the reminder for one write after validating: osi.set(..., p_validated => true)
+To silence the ossie.set() reminder in this session: SET ossie.warn_on_set = off;
+To skip the reminder for one write after validating: ossie.set(..., p_validated => true)
 $info$;
 $$;
 
-COMMENT ON FUNCTION osi.validation_info() IS
-    'Return instructions for validating OSI YAML with the external OSI validator before storing.';
+COMMENT ON FUNCTION ossie.validation_info() IS
+    'Return instructions for validating Ossie YAML with the external Ossie validator before storing.';
 
 -- ---------------------------------------------------------------------------
--- osi_set: upsert an OSI document for a schema
+-- ossie_set: upsert an Ossie document for a schema
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION osi.set(
+CREATE OR REPLACE FUNCTION ossie.set(
     p_schema     text,
     p_document   text,
     p_updated_by text DEFAULT current_user,
@@ -70,12 +70,12 @@ LANGUAGE plpgsql
 AS $$
 BEGIN
     IF NOT p_validated
-       AND coalesce(current_setting('osi.warn_on_set', true), 'on') <> 'off'
+       AND coalesce(current_setting('ossie.warn_on_set', true), 'on') <> 'off'
     THEN
-        RAISE WARNING 'osi.set() does not validate YAML. Validate with the OSI validator before storing; see osi.validation_info().';
+        RAISE WARNING 'ossie.set() does not validate YAML. Validate with the Ossie validator before storing; see ossie.validation_info().';
     END IF;
 
-    INSERT INTO osi.documents (schema_name, document, updated_by)
+    INSERT INTO ossie.documents (schema_name, document, updated_by)
     VALUES (p_schema, p_document, p_updated_by)
     ON CONFLICT (schema_name) DO UPDATE
         SET document   = EXCLUDED.document,
@@ -84,32 +84,32 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION osi.set(text, text, text, boolean) IS
-    'Store or replace the OSI YAML document for a schema. Uses upsert semantics. Does not validate YAML; see osi.validation_info(). Pass p_validated => true after external validation, or SET osi.warn_on_set = off to silence the reminder.';
+COMMENT ON FUNCTION ossie.set(text, text, text, boolean) IS
+    'Store or replace the Ossie YAML document for a schema. Uses upsert semantics. Does not validate YAML; see ossie.validation_info(). Pass p_validated => true after external validation, or SET ossie.warn_on_set = off to silence the reminder.';
 
 -- ---------------------------------------------------------------------------
--- osi_delete: remove an OSI document
+-- ossie_delete: remove an Ossie document
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION osi.delete(p_schema text)
+CREATE OR REPLACE FUNCTION ossie.delete(p_schema text)
 RETURNS boolean
 LANGUAGE plpgsql
 AS $$
 DECLARE
     rows_deleted integer;
 BEGIN
-    DELETE FROM osi.documents WHERE schema_name = p_schema;
+    DELETE FROM ossie.documents WHERE schema_name = p_schema;
     GET DIAGNOSTICS rows_deleted = ROW_COUNT;
     RETURN rows_deleted > 0;
 END;
 $$;
 
-COMMENT ON FUNCTION osi.delete(text) IS
-    'Remove the stored OSI document for a schema. Returns true if a document was deleted.';
+COMMENT ON FUNCTION ossie.delete(text) IS
+    'Remove the stored Ossie document for a schema. Returns true if a document was deleted.';
 
 -- ---------------------------------------------------------------------------
--- osi_list: list all schemas with stored OSI documents
+-- ossie_list: list all schemas with stored Ossie documents
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION osi.list()
+CREATE OR REPLACE FUNCTION ossie.list()
 RETURNS TABLE (
     schema_name  text,
     spec_version text,
@@ -119,17 +119,17 @@ RETURNS TABLE (
 LANGUAGE sql STABLE
 AS $$
     SELECT d.schema_name, d.spec_version, d.updated_at, d.updated_by
-    FROM osi.documents d
+    FROM ossie.documents d
     ORDER BY d.schema_name;
 $$;
 
-COMMENT ON FUNCTION osi.list() IS
-    'List all schemas that have a stored OSI document.';
+COMMENT ON FUNCTION ossie.list() IS
+    'List all schemas that have a stored Ossie document.';
 
 -- ---------------------------------------------------------------------------
--- osi_export_comments: introspect pg_catalog to produce a starter document
+-- ossie_export_comments: introspect pg_catalog to produce a starter document
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION osi.export_comments(p_schema text DEFAULT 'public')
+CREATE OR REPLACE FUNCTION ossie.export_comments(p_schema text DEFAULT 'public')
 RETURNS text
 LANGUAGE plpgsql STABLE
 AS $$
@@ -154,8 +154,8 @@ BEGIN
     FROM pg_namespace n
     WHERE n.nspname = p_schema;
 
-    result := result || '# Recommended: validate with OSI validation/validate.py before calling osi.set().' || E'\n';
-    result := result || '# Run SELECT osi.validation_info() for setup instructions.' || E'\n';
+    result := result || '# Recommended: validate with Ossie validation/validate.py before calling ossie.set().' || E'\n';
+    result := result || '# Run SELECT ossie.validation_info() for setup instructions.' || E'\n';
     result := result || E'\n';
     result := result || 'semantic_model:' || E'\n';
     result := result || '  - name: ' || p_schema || E'\n';
@@ -288,5 +288,5 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION osi.export_comments(text) IS
-    'Introspect pg_catalog for the given schema and produce a starter OSI YAML document based on tables, columns, keys, foreign keys, and COMMENT ON descriptions.';
+COMMENT ON FUNCTION ossie.export_comments(text) IS
+    'Introspect pg_catalog for the given schema and produce a starter Ossie YAML document based on tables, columns, keys, foreign keys, and COMMENT ON descriptions.';

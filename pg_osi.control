@@ -1,6 +1,0 @@
-# pg_osi -- Open Semantic Interchange document storage for PostgreSQL
-comment = 'Store and retrieve OSI (Open Semantic Interchange) semantic model documents per schema'
-default_version = '0.1.0'
-relocatable = false
-schema = osi
-requires = 'plpgsql'

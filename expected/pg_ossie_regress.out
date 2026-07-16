@@ -1,0 +1,156 @@
+-- Regression tests for pg_ossie
+-- validation_info returns external validator guidance
+SELECT length(ossie.validation_info()) > 100 AS has_validation_info;
+ has_validation_info 
+---------------------
+ t
+(1 row)
+
+-- get returns NULL when no document is stored
+SELECT ossie.get('missing_schema') IS NULL AS get_missing;
+ get_missing 
+-------------
+ t
+(1 row)
+
+-- silence validation warnings for bulk tests below
+SET ossie.warn_on_set = off;
+-- set and get round-trip
+SELECT ossie.set('demo', $doc$
+semantic_model:
+  - name: demo
+    description: Test schema
+$doc$);
+ set 
+-----
+ 
+(1 row)
+
+SELECT ossie.get('demo') AS get_stored;
+          get_stored          
+------------------------------
+                             +
+ semantic_model:             +
+   - name: demo              +
+     description: Test schema+
+ 
+(1 row)
+
+-- upsert replaces document and updated_by
+SELECT ossie.set('demo', $doc$
+semantic_model:
+  - name: demo
+    description: Updated
+$doc$, 'regression_tester');
+ set 
+-----
+ 
+(1 row)
+
+SELECT ossie.get('demo') AS get_after_upsert;
+     get_after_upsert     
+--------------------------
+                         +
+ semantic_model:         +
+   - name: demo          +
+     description: Updated+
+ 
+(1 row)
+
+SELECT schema_name, spec_version, updated_by
+FROM ossie.list()
+WHERE schema_name = 'demo';
+ schema_name | spec_version |    updated_by     
+-------------+--------------+-------------------
+ demo        | 0.1.1        | regression_tester
+(1 row)
+
+-- delete returns true when a row existed, false otherwise
+SELECT ossie.delete('demo') AS delete_existing;
+ delete_existing 
+-----------------
+ t
+(1 row)
+
+SELECT ossie.delete('demo') AS delete_missing;
+ delete_missing 
+----------------
+ f
+(1 row)
+
+SELECT ossie.get('demo') IS NULL AS get_after_delete;
+ get_after_delete 
+------------------
+ t
+(1 row)
+
+-- export_comments: structural checks on introspected metadata
+CREATE SCHEMA ossie_regress_test;
+CREATE TABLE ossie_regress_test.orders (
+    id int PRIMARY KEY,
+    total numeric,
+    created_at timestamptz
+);
+COMMENT ON SCHEMA ossie_regress_test IS 'Regression test schema';
+COMMENT ON TABLE ossie_regress_test.orders IS 'Order table';
+COMMENT ON COLUMN ossie_regress_test.orders.total IS 'Order total in USD';
+SELECT ossie.export_comments('ossie_regress_test') LIKE '%validate.py%' AS has_validation_comment;
+ has_validation_comment 
+------------------------
+ t
+(1 row)
+
+SELECT ossie.export_comments('ossie_regress_test') LIKE '%semantic_model:%' AS has_semantic_model;
+ has_semantic_model 
+--------------------
+ t
+(1 row)
+
+SELECT ossie.export_comments('ossie_regress_test') LIKE '%Order table%' AS has_table_comment;
+ has_table_comment 
+-------------------
+ t
+(1 row)
+
+SELECT ossie.export_comments('ossie_regress_test') LIKE '%Order total in USD%' AS has_column_comment;
+ has_column_comment 
+--------------------
+ t
+(1 row)
+
+SELECT ossie.export_comments('ossie_regress_test') LIKE '%primary_key: [id]%' AS has_primary_key;
+ has_primary_key 
+-----------------
+ t
+(1 row)
+
+SELECT ossie.export_comments('ossie_regress_test') LIKE '%is_time: true%' AS has_time_dimension;
+ has_time_dimension 
+--------------------
+ t
+(1 row)
+
+DROP SCHEMA ossie_regress_test CASCADE;
+NOTICE:  drop cascades to table ossie_regress_test.orders
+-- ossie.set warns by default; p_validated and ossie.warn_on_set suppress it
+SET ossie.warn_on_set = on;
+SELECT ossie.set('warn_demo', 'semantic_model: []');
+WARNING:  ossie.set() does not validate YAML. Validate with the Ossie validator before storing; see ossie.validation_info().
+ set 
+-----
+ 
+(1 row)
+
+SELECT ossie.set('warn_demo', 'semantic_model: []', p_validated => true);
+ set 
+-----
+ 
+(1 row)
+
+SET ossie.warn_on_set = off;
+SELECT ossie.delete('warn_demo');
+ delete 
+--------
+ t
+(1 row)
+
