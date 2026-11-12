@@ -1,6 +1,6 @@
 # pg_ossie
 
-A PostgreSQL extension for storing and retrieving [Apache Ossie](https://github.com/apache/ossie) documents. One YAML document per schema, queryable via simple SQL functions.
+A PostgreSQL extension for storing and retrieving [Apache Ossie (incubating)](https://github.com/apache/ossie) documents. One YAML document per schema, queryable via simple SQL functions.
 
 External agents or tools generate the Ossie files; this extension stores them in-database so any agent can ask a Postgres database to describe itself semantically.
 
