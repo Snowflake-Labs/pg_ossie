@@ -118,7 +118,7 @@ SELECT ossie.export_comments('ossie_regress_test') LIKE '%Order total in USD%' A
  t
 (1 row)
 
-SELECT ossie.export_comments('ossie_regress_test') LIKE '%primary_key: [id]%' AS has_primary_key;
+SELECT ossie.export_comments('ossie_regress_test') LIKE '%primary_key: ["id"]%' AS has_primary_key;
  has_primary_key 
 -----------------
  t
@@ -130,8 +130,240 @@ SELECT ossie.export_comments('ossie_regress_test') LIKE '%is_time: true%' AS has
  t
 (1 row)
 
+SELECT ossie.export_comments('ossie_regress_test') LIKE E'%\nversion: "0.1.1"\n%' AS has_version;
+ has_version 
+-------------
+ t
+(1 row)
+
+-- full export: text dimensions, composite FK pairing, escaping, quoting
+CREATE TABLE ossie_regress_test.region (
+    country text,
+    code    text,
+    yes     boolean,
+    PRIMARY KEY (country, code)
+);
+CREATE TABLE ossie_regress_test.store (
+    id      int PRIMARY KEY,
+    state   text,
+    country text,
+    code    text,
+    FOREIGN KEY (country, code) REFERENCES ossie_regress_test.region (country, code)
+);
+COMMENT ON COLUMN ossie_regress_test.store.state IS E'Two-letter "state" code\nwith a C:\\path';
+SELECT ossie.export_comments('ossie_regress_test') AS full_export;
+                                      full_export                                      
+---------------------------------------------------------------------------------------
+ # Recommended: validate with Ossie validation/validate.py before calling ossie.set().+
+ # Run SELECT ossie.validation_info() for setup instructions.                         +
+                                                                                      +
+ version: "0.1.1"                                                                     +
+                                                                                      +
+ semantic_model:                                                                      +
+   - name: "ossie_regress_test"                                                       +
+     description: "Regression test schema"                                            +
+     datasets:                                                                        +
+       - name: "orders"                                                               +
+         source: "contrib_regression.ossie_regress_test.orders"                       +
+         primary_key: ["id"]                                                          +
+         description: "Order table"                                                   +
+         fields:                                                                      +
+           - name: "id"                                                               +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "id"                                                   +
+           - name: "total"                                                            +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "total"                                                +
+             description: "Order total in USD"                                        +
+           - name: "created_at"                                                       +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "created_at"                                           +
+             dimension:                                                               +
+               is_time: true                                                          +
+       - name: "region"                                                               +
+         source: "contrib_regression.ossie_regress_test.region"                       +
+         primary_key: ["country", "code"]                                             +
+         fields:                                                                      +
+           - name: "country"                                                          +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "country"                                              +
+             dimension:                                                               +
+               is_time: false                                                         +
+           - name: "code"                                                             +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "code"                                                 +
+             dimension:                                                               +
+               is_time: false                                                         +
+           - name: "yes"                                                              +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "yes"                                                  +
+             dimension:                                                               +
+               is_time: false                                                         +
+       - name: "store"                                                                +
+         source: "contrib_regression.ossie_regress_test.store"                        +
+         primary_key: ["id"]                                                          +
+         fields:                                                                      +
+           - name: "id"                                                               +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "id"                                                   +
+           - name: "state"                                                            +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "state"                                                +
+             dimension:                                                               +
+               is_time: false                                                         +
+             description: "Two-letter \"state\" code\nwith a C:\\path"                +
+           - name: "country"                                                          +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "country"                                              +
+             dimension:                                                               +
+               is_time: false                                                         +
+           - name: "code"                                                             +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "code"                                                 +
+             dimension:                                                               +
+               is_time: false                                                         +
+     relationships:                                                                   +
+       - name: "store_country_code_fkey"                                              +
+         from: "store"                                                                +
+         to: "region"                                                                 +
+         from_columns: ["country", "code"]                                            +
+         to_columns: ["country", "code"]                                              +
+ 
+(1 row)
+
+-- source prefix and uppercase names for Snowflake
+SELECT ossie.export_comments('ossie_regress_test', 'PG_OSSIE_TALK.BLUEBOX', true) AS snowflake_export;
+                                   snowflake_export                                    
+---------------------------------------------------------------------------------------
+ # Recommended: validate with Ossie validation/validate.py before calling ossie.set().+
+ # Run SELECT ossie.validation_info() for setup instructions.                         +
+                                                                                      +
+ version: "0.1.1"                                                                     +
+                                                                                      +
+ semantic_model:                                                                      +
+   - name: "OSSIE_REGRESS_TEST"                                                       +
+     description: "Regression test schema"                                            +
+     datasets:                                                                        +
+       - name: "ORDERS"                                                               +
+         source: "PG_OSSIE_TALK.BLUEBOX.ORDERS"                                       +
+         primary_key: ["ID"]                                                          +
+         description: "Order table"                                                   +
+         fields:                                                                      +
+           - name: "ID"                                                               +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "ID"                                                   +
+           - name: "TOTAL"                                                            +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "TOTAL"                                                +
+             description: "Order total in USD"                                        +
+           - name: "CREATED_AT"                                                       +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "CREATED_AT"                                           +
+             dimension:                                                               +
+               is_time: true                                                          +
+       - name: "REGION"                                                               +
+         source: "PG_OSSIE_TALK.BLUEBOX.REGION"                                       +
+         primary_key: ["COUNTRY", "CODE"]                                             +
+         fields:                                                                      +
+           - name: "COUNTRY"                                                          +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "COUNTRY"                                              +
+             dimension:                                                               +
+               is_time: false                                                         +
+           - name: "CODE"                                                             +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "CODE"                                                 +
+             dimension:                                                               +
+               is_time: false                                                         +
+           - name: "YES"                                                              +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "YES"                                                  +
+             dimension:                                                               +
+               is_time: false                                                         +
+       - name: "STORE"                                                                +
+         source: "PG_OSSIE_TALK.BLUEBOX.STORE"                                        +
+         primary_key: ["ID"]                                                          +
+         fields:                                                                      +
+           - name: "ID"                                                               +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "ID"                                                   +
+           - name: "STATE"                                                            +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "STATE"                                                +
+             dimension:                                                               +
+               is_time: false                                                         +
+             description: "Two-letter \"state\" code\nwith a C:\\path"                +
+           - name: "COUNTRY"                                                          +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "COUNTRY"                                              +
+             dimension:                                                               +
+               is_time: false                                                         +
+           - name: "CODE"                                                             +
+             expression:                                                              +
+               dialects:                                                              +
+                 - dialect: ANSI_SQL                                                  +
+                   expression: "CODE"                                                 +
+             dimension:                                                               +
+               is_time: false                                                         +
+     relationships:                                                                   +
+       - name: "STORE_COUNTRY_CODE_FKEY"                                              +
+         from: "STORE"                                                                +
+         to: "REGION"                                                                 +
+         from_columns: ["COUNTRY", "CODE"]                                            +
+         to_columns: ["COUNTRY", "CODE"]                                              +
+ 
+(1 row)
+
+-- yaml_quote round-trips special characters
+SELECT ossie.yaml_quote(E'a"b\\c\nd') AS quoted;
+    quoted    
+--------------
+ "a\"b\\c\nd"
+(1 row)
+
 DROP SCHEMA ossie_regress_test CASCADE;
-NOTICE:  drop cascades to table ossie_regress_test.orders
+NOTICE:  drop cascades to 3 other objects
+DETAIL:  drop cascades to table ossie_regress_test.orders
+drop cascades to table ossie_regress_test.region
+drop cascades to table ossie_regress_test.store
 -- ossie.set warns by default; p_validated and ossie.warn_on_set suppress it
 SET ossie.warn_on_set = on;
 SELECT ossie.set('warn_demo', 'semantic_model: []');

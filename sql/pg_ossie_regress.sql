@@ -53,8 +53,35 @@ SELECT ossie.export_comments('ossie_regress_test') LIKE '%validate.py%' AS has_v
 SELECT ossie.export_comments('ossie_regress_test') LIKE '%semantic_model:%' AS has_semantic_model;
 SELECT ossie.export_comments('ossie_regress_test') LIKE '%Order table%' AS has_table_comment;
 SELECT ossie.export_comments('ossie_regress_test') LIKE '%Order total in USD%' AS has_column_comment;
-SELECT ossie.export_comments('ossie_regress_test') LIKE '%primary_key: [id]%' AS has_primary_key;
+SELECT ossie.export_comments('ossie_regress_test') LIKE '%primary_key: ["id"]%' AS has_primary_key;
 SELECT ossie.export_comments('ossie_regress_test') LIKE '%is_time: true%' AS has_time_dimension;
+SELECT ossie.export_comments('ossie_regress_test') LIKE E'%\nversion: "0.1.1"\n%' AS has_version;
+
+-- full export: text dimensions, composite FK pairing, escaping, quoting
+CREATE TABLE ossie_regress_test.region (
+    country text,
+    code    text,
+    yes     boolean,
+    PRIMARY KEY (country, code)
+);
+
+CREATE TABLE ossie_regress_test.store (
+    id      int PRIMARY KEY,
+    state   text,
+    country text,
+    code    text,
+    FOREIGN KEY (country, code) REFERENCES ossie_regress_test.region (country, code)
+);
+
+COMMENT ON COLUMN ossie_regress_test.store.state IS E'Two-letter "state" code\nwith a C:\\path';
+
+SELECT ossie.export_comments('ossie_regress_test') AS full_export;
+
+-- source prefix and uppercase names for Snowflake
+SELECT ossie.export_comments('ossie_regress_test', 'PG_OSSIE_TALK.BLUEBOX', true) AS snowflake_export;
+
+-- yaml_quote round-trips special characters
+SELECT ossie.yaml_quote(E'a"b\\c\nd') AS quoted;
 
 DROP SCHEMA ossie_regress_test CASCADE;
 
