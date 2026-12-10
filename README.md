@@ -98,6 +98,17 @@ This introspects `pg_catalog` for the given schema and produces a starter Ossie 
 - Primary keys and unique constraints
 - Foreign key relationships
 - Time dimension detection for date/timestamp columns
+- Non-numeric columns (text, boolean, enum, ...) as dimensions; numeric columns as facts
+- A top-level `version` so importers that require it (e.g. Snowflake) accept the document
+
+All identifiers and descriptions are emitted as quoted, escaped YAML strings.
+
+To target another engine, rewrite dataset sources and fold identifiers to uppercase:
+
+```sql
+-- source: PG_OSSIE_TALK.BLUEBOX.RENTAL, names like RENTAL_ID
+SELECT ossie.export_comments('bluebox', 'PG_OSSIE_TALK.BLUEBOX', p_upper_names => true);
+```
 
 The output is intended as a starting point for an external agent to enrich into a full Ossie document, then store back via `ossie.set()`. Exported YAML includes a header comment pointing at the validation workflow.
 
